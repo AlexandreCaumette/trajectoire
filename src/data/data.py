@@ -1,16 +1,18 @@
 import datetime as dt
 import re
+from typing import Literal
 
 import polars as pl
 import streamlit as st
 
 
-@st.cache_data
 def objectif(
     date_debut: dt.date | None = None,
     date_fin: dt.date | None = None,
     maille: str = "1d",
-    agg_categorie: bool = False,
+    agregation: Literal[
+        "Date et Label", "Date et Catégorie", "Catégorie"
+    ] = "Date et Label",
 ) -> pl.DataFrame:
     df_referentiel: pl.DataFrame = st.session_state.df_referentiel
 
@@ -63,6 +65,15 @@ def objectif(
     # Explode to duplicate rows
     df_referentiel = df_referentiel.explode("Date")
 
+    df_referentiel = df_referentiel.with_columns(
+        pl.when(pl.col("Echéance").is_null())
+        .then(pl.col("Date"))
+        .otherwise(pl.col("Echéance"))
+        .alias("Date")
+    )
+
+    print(df_referentiel.filter(pl.col("Date").is_null()))
+
     df_referentiel = df_referentiel.sort("Date")
 
     if date_debut is not None and date_fin is not None:
@@ -71,7 +82,7 @@ def objectif(
         )
 
     df_referentiel = df_referentiel.group_by_dynamic(
-        index_column="Date", every=maille, group_by="Catégorie"
+        index_column="Date", every=maille, group_by=["Label", "Catégorie"]
     ).agg(pl.sum("Score"))
 
     df_referentiel = df_referentiel.sort("Date")
@@ -80,8 +91,13 @@ def objectif(
         pl.col("Score").cum_sum().alias("Score cumulé")
     )
 
-    if agg_categorie:
+    if agregation == "Catégorie":
         df_referentiel = df_referentiel.group_by("Catégorie").agg(
+            pl.col("Score").sum(), pl.col("Score cumulé").last()
+        )
+
+    elif agregation == "Date et Catégorie":
+        df_referentiel = df_referentiel.group_by(["Date", "Catégorie"]).agg(
             pl.col("Score").sum(), pl.col("Score cumulé").last()
         )
 

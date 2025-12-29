@@ -1,4 +1,5 @@
 import datetime as dt
+import io
 from typing import Literal
 
 import polars as pl
@@ -8,6 +9,8 @@ from src import logger
 from src.components.icons import icon
 from src.components.message import message
 from src.data import database
+from src.middlewares import middleware
+from src.models.exceptions import CustomException
 
 
 def bouton_telechargement(table: Literal["référentiel", "accomplissements"]):
@@ -21,14 +24,6 @@ def bouton_telechargement(table: Literal["référentiel", "accomplissements"]):
         return
 
     df: pl.DataFrame = st.session_state[key]
-
-    if df.is_empty():
-        message(
-            message=f"Le {table} est vide, il faut ajouter au moins 1 ligne pour pouvoir l'exporter.",
-            type="warning",
-        )
-
-        return
 
     data = df.write_csv()
 
@@ -45,6 +40,7 @@ def bouton_telechargement(table: Literal["référentiel", "accomplissements"]):
         label = f"{label} mes {table}"
 
     st.download_button(
+        disabled=df.is_empty(),
         label=f"Télécharger mon {table}",
         type="primary",
         data=data,
@@ -74,3 +70,72 @@ def bouton_actualisation(table: Literal["référentiel", "accomplissements"]):
                 database.fetch_user_accomplissements()
 
             st.rerun()
+
+
+@st.dialog("Aperçu des données", on_dismiss="rerun")
+def dataframe_preview(file: io.BytesIO, format: Literal["xlsx", "csv"] = "xlsx"):
+    if format == "xlsx":
+        df = pl.read_excel(file)
+
+    elif format == "csv":
+        df = pl.read_csv(file)
+
+    st.dataframe(df)
+
+    if st.button(label="Valider les données", icon=icon("check_circle")):
+        with st.spinner(show_time=True, text="Intégration des données..."):
+            try:
+                df = middleware.middleware_contributions(df)
+
+                df = df.rename(
+                    {
+                        "Label": "label",
+                        "Catégorie": "categorie",
+                        "Score": "score",
+                        "Echéance": "echeance",
+                        "Fréquence": "frequence",
+                    }
+                )
+
+                database.upsert_referentiel(df)
+
+                message("Le référentiel a bien été importé !", "success")
+
+                st.rerun()
+
+            except CustomException as error:
+                logger.error(error)
+
+                message(str(error), "error")
+
+            except Exception as error:
+                logger.error(error)
+
+                raise error
+
+
+def bouton_import(table: Literal["référentiel", "accomplissements"] = "référentiel"):
+    label = "Importer"
+
+    if table == "référentiel":
+        label = f"{label} un {table}"
+
+    elif table == "accomplissements":
+        label = f"{label} des {table}"
+
+    if st.button(
+        label=label,
+        icon=icon("upload"),
+        type="tertiary",
+        help="Le plus simple est d'exporter un référentiel puis de le remplir et le réimporter.",
+    ):
+        st.file_uploader(
+            label="Sélectionnez un fichier .xlsx avec les bonnes colonnes :",
+            type="xlsx",
+            key="import_fichier_referentiel",
+        )
+
+    uploaded_file = st.session_state.get("import_fichier_referentiel", None)
+
+    if uploaded_file is not None:
+        dataframe_preview(uploaded_file, "xlsx")

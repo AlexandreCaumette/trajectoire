@@ -16,6 +16,8 @@ def icon(
         "sports_score",
         "reset_settings",
         "home",
+        "upload",
+        "edit",
     ],
 ) -> str:
     return f":material/{type}:"

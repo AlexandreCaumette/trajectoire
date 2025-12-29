@@ -68,6 +68,10 @@ def fetch_user_referentiel():
                 }
             )
 
+            df = df.with_columns(
+                pl.col("Echéance").str.strptime(dtype=pl.Date, format="%Y-%m-%d")
+            )
+
         st.session_state["df_referentiel"] = df
 
     except Exception as error:
@@ -125,17 +129,23 @@ def is_logged_in() -> bool:
     return get_user_id() != ""
 
 
-def upsert_referentiel(payload: dict):
+def upsert_referentiel(payload: dict | pl.DataFrame):
     try:
         logger.info("UPSERT d'un élément dans le référentiel.")
 
         connection = init_database_connection()
 
-        payload["id_user"] = get_user_id()
+        if isinstance(payload, dict):
+            payload["id_user"] = get_user_id()
 
-        connection.table("referentiel").insert(json=payload).execute()
+            connection.table("referentiel").upsert(json=payload).execute()
 
-        logger.debug("INSERT réussi.")
+        elif isinstance(payload, pl.DataFrame):
+            payload = payload.with_columns(pl.lit(get_user_id()).alias("id_user"))
+
+            connection.table("referentiel").upsert(json=payload.to_dicts()).execute()
+
+        logger.debug("UPSERT réussi.")
 
         fetch_user_referentiel()
 

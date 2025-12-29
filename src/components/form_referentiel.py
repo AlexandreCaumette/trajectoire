@@ -5,27 +5,13 @@ from src import logger
 from src.components.icons import icon
 from src.components.message import message
 from src.data import database
+from src.middlewares import middleware
 from src.models.exceptions import CustomException
-
-
-def middleware_contribution(contribution: dict) -> dict:
-    df_referentiel: pl.DataFrame = st.session_state["df_referentiel"]
-
-    if "label" not in contribution:
-        raise CustomException("Le label est absent de la contribution !")
-
-    if df_referentiel.is_empty():
-        return contribution
-
-    if contribution["label"] in df_referentiel["Label"].unique().to_list():
-        raise CustomException("Le label existe déjà dans le référentiel !")
-
-    return contribution
 
 
 def ajouter_nouvelle_contribution(contribution: dict):
     try:
-        contribution = middleware_contribution(contribution)
+        contribution = middleware.middleware_contribution(contribution)
 
         database.upsert_referentiel(contribution)
 
@@ -56,11 +42,15 @@ def form_referentiel():
 
     options_categorie = []
 
+    is_update = False
+
     if not df_referentiel.is_empty():
         if not df_referentiel.filter(pl.col("Label").eq(label)).is_empty():
+            is_update = True
+
             message(
-                "Ce label d'accomplissement existe déjà, il faut en trouver un autre.",
-                "warning",
+                "Ce label d'accomplissement existe déjà, il va être modifié.",
+                "info",
             )
 
         options_categorie = df_referentiel["Catégorie"].unique().sort().to_list()
@@ -86,37 +76,34 @@ def form_referentiel():
 
     contribution = {"score": score, "categorie": categorie, "label": label}
 
-    st.divider()
-
-    afficher_frequence = st.toggle(
-        label="Paramétrer une fréquence théorique d'accomplissement ?",
-        value=False,
+    quantite = st.number_input(
+        label="Sélectionner la quantité associée à la fréquence :",
+        min_value=0,
+        value=1,
+        step=1,
     )
 
-    if afficher_frequence:
-        quantite = st.number_input(
-            label="Sélectionner la quantité associée à la fréquence :",
-            min_value=0,
-            value=1,
-            step=1,
-        )
+    dict_options = {
+        f"{quantite} par jour": f"{quantite}d",
+        f"{quantite} par semaine": f"{quantite}w",
+        f"{quantite} par mois": f"{quantite}mo",
+        f"{quantite} par année": f"{quantite}y",
+    }
 
-        dict_options = {
-            f"{quantite} par jour": f"{quantite}d",
-            f"{quantite} par semaine": f"{quantite}w",
-            f"{quantite} par mois": f"{quantite}mo",
-            f"{quantite} par année": f"{quantite}y",
-        }
+    options_frequence = dict_options.keys()
 
-        options_frequence = dict_options.keys()
+    frequence = st.radio(
+        label="Sélectionner la fréquence d'accomplissement théorique :",
+        options=options_frequence,
+        index=3,
+    )
 
-        frequence = st.radio(
-            label="Sélectionner la fréquence d'accomplissement théorique :",
-            options=options_frequence,
-        )
+    frequence = dict_options.get(frequence, "1y")
 
-        frequence = dict_options.get(frequence, "y")
+    if frequence is not None:
+        contribution.update({"frequence": frequence})
 
+    if frequence == "1y":
         echeance = st.date_input(
             label="📅 Saisissez l'échéance de la contribution :",
             format="DD/MM/YYYY",
@@ -124,20 +111,15 @@ def form_referentiel():
             help="Laisser la date vide si la contribution n'a pas d'échéance particulière.",
         )
 
-        contribution.update({"frequence": frequence, "echeance": echeance})
-
-    else:
-        message(
-            "La fréquence par défaut associée à cette contribution sera 1 fois par an.",
-            type="info",
-        )
-
-        contribution.update({"frequence": "1y"})
+        if echeance is not None:
+            contribution.update({"echeance": echeance.isoformat()})
 
     st.divider()
 
-    if st.button(label="Ajouter", icon=icon("check_circle"), type="primary"):
-        with st.spinner(
-            show_time=True, text="Enregistrement de la nouvelle contribution..."
-        ):
+    if st.button(
+        label="Modifier" if is_update else "Ajouter",
+        icon=icon("edit") if is_update else icon("check_circle"),
+        type="primary",
+    ):
+        with st.spinner(show_time=True, text="Enregistrement de la contribution..."):
             ajouter_nouvelle_contribution(contribution)
