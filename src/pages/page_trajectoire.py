@@ -66,13 +66,15 @@ def trajectoire_radar(date_debut: dt.date, date_fin: dt.date, maille: str) -> go
 
     df_accomplissements = data.realise(date_debut, date_fin, maille, agg_categorie=True)
 
-    df_objectif = data.objectif(date_debut, date_fin, agg_categorie=True)
+    df_objectif = data.objectif(date_debut, date_fin, agregation="Catégorie")
 
     df = df_objectif.join(
         df_accomplissements, on="Catégorie", how="left", suffix="_reel"
     )
 
-    df = df.with_columns((pl.col("Score_reel") / pl.col("Score")).alias("Ratio"))
+    df = df.with_columns(
+        (pl.col("Score_reel").fill_null(0) / pl.col("Score")).alias("Ratio")
+    )
 
     df = df.sort("Catégorie")
 
@@ -131,18 +133,16 @@ def trajectoire_radar(date_debut: dt.date, date_fin: dt.date, maille: str) -> go
     # Set dark background
     fig.update_layout(
         polar=dict(
-            bgcolor="darkslategray",
+            bgcolor="black",
             radialaxis=dict(
                 ticksuffix="%",  # Add % sign to ticks
                 tickvals=[0.2, 0.4, 0.6, 0.8, 1.0],  # Set tick positions
                 ticktext=["20%", "40%", "60%", "80%", "100%"],
-                gridcolor="gray",
+                gridcolor="white",
                 linewidth=1,
+                showticklabels=True,
             ),
-            angularaxis=dict(
-                gridcolor="gray",
-                linewidth=1,
-            ),
+            angularaxis=dict(gridcolor="white", showticklabels=True, linewidth=1),
         ),
     )
 
@@ -150,8 +150,6 @@ def trajectoire_radar(date_debut: dt.date, date_fin: dt.date, maille: str) -> go
 
 
 def main_trajectoire():
-    st.set_page_config(layout="wide")
-
     st.header("🚀 Ma trajectoire")
 
     col_date_debut, col_date_fin, col_maille = st.columns(3)

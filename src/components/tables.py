@@ -50,9 +50,10 @@ def table_accomplissement():
     df_contributions: pl.DataFrame = st.session_state.df_contributions
 
     event = st.dataframe(
-        data=df_contributions.drop("id"),
+        data=df_contributions,
         selection_mode="multi-row",
         on_select="rerun",
+        column_config={"id": None},
     )
 
     selection = event.get("selection", {})
@@ -78,7 +79,10 @@ def table_referentiel():
     df_referentiel: pl.DataFrame = st.session_state.df_referentiel
 
     event = st.dataframe(
-        data=df_referentiel.drop("id"), selection_mode="multi-row", on_select="rerun"
+        data=df_referentiel,
+        selection_mode="multi-row",
+        on_select="rerun",
+        column_config={"id": None},
     )
 
     selection = event.get("selection", {})

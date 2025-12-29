@@ -7,11 +7,14 @@ from src.pages.page_accomplissements import main_accomplissement
 from src.pages.page_accueil import main_accueil
 from src.pages.page_referentiel import main_referentiel
 from src.pages.page_reset_password import main_reset_password
+from src.pages.page_todo import main_todo
 from src.pages.page_trajectoire import main_trajectoire
 
 
 def main_app():
     st.title("Ma trajectoire annuelle")
+
+    st.set_page_config(layout="wide")
 
     st.html(body="src/styles/style.css")
 
@@ -45,6 +48,8 @@ def main_app():
         page=main_trajectoire, title="Ma trajectoire", icon="🚀", url_path="trajectoire"
     )
 
+    page_todo = st.Page(page=main_todo, title="Ma to-do", icon="📋", url_path="todo")
+
     pages = [page_accueil]
 
     if "current_page" not in st.session_state:
@@ -64,6 +69,7 @@ def main_app():
 
         if not st.session_state.df_contributions.is_empty():
             pages.append(page_trajectoire)
+            pages.append(page_todo)
 
     current_page = st.navigation(pages=pages)
 

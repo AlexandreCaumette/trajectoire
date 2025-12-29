@@ -15,13 +15,16 @@ def main_referentiel():
 
         st.divider()
 
-        col_telechargement, col_actualisation = st.columns(2)
+        col_telechargement, col_actualisation, col_import = st.columns(3)
 
         with col_actualisation:
             boutons.bouton_actualisation(table="référentiel")
 
         with col_telechargement:
             boutons.bouton_telechargement(table="référentiel")
+
+        with col_import:
+            boutons.bouton_import(table="référentiel")
 
     with st.expander(label="Ajouter une nouvelle contribution"):
         form_referentiel()
